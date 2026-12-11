@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OTT 구독·시청 통합 대시보드</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+  <style>
+    :root {
+      --bg-page: #f0f2f5;
+      --bg-card: #ffffff;
+      --text-main: #1f2937;
+      --text-sub: #6b7280;
+      --border-color: #e5e7eb;
+      --accent-teal: #17a298;
+      --accent-coral: #ee6c4d;
+      --accent-navy: #293241;
+      --accent-gray: #8d99ae;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      padding: 16px;
+    }
+
+    .dashboard-container {
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    /* 상단 헤더 및 필터 */
+    .header-bar {
+      background: var(--bg-card);
+      border-radius: 10px;
+      padding: 16px 24px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      border-left: 5px solid var(--accent-teal);
+    }
+
+    .header-title-group h1 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: #111827;
+      letter-spacing: -0.02em;
+    }
+
+    .header-title-group p {
+      font-size: 0.85rem;
+      color: var(--text-sub);
+      margin-top: 3px;
+    }
+
+    .filter-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-btn {
+      border: 1px solid var(--border-color);
+      background: #f9fafb;
+      color: #374151;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .filter-btn:hover {
+      background: #eef2f6;
+    }
+
+    .filter-btn.active {
+      background: var(--accent-navy);
+      color: #ffffff;
+      border-color: var(--accent-navy);
+    }
+
+    .reset-btn {
+      border: 1px solid #fca5a5;
+      background: #fef2f2;
+      color: #dc2626;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* KPI 4열 그리드 */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border-radius: 10px;
+      padding: 18px 20px;
+      text-align: center;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      border: 1px solid var(--border-color);
+    }
+
+    .kpi-value {
+      font-size: 1.85rem;
+      font-weight: 800;
+      color: #111827;
+      line-height: 1.2;
+      margin-bottom: 6px;
+    }
+
+    .kpi-label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-sub);
+    }
+
+    /* 차트 2x2 그리드 */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .chart-card {
+      background: var(--bg-card);
+      border-radius: 10px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      border: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .chart-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .chart-hint {
+      font-size: 0.78rem;
+      color: #9ca3af;
+    }
+
+    .chart-canvas-wrapper {
+      position: relative;
+      height: 290px;
+      width: 100%;
+    }
+
+    @media (max-width: 1024px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+      .kpi-value {
+        font-size: 1.5rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="dashboard-container">
+    <!-- 헤더 -->
+    <div class="header-bar">
+      <div class="header-title-group">
+        <h1>OTT 구독·시청 통합 대시보드</h1>
+        <p id="filterStatusText">전체 플랫폼 데이터 표시 중 (차트 요소 또는 상단 버튼을 클릭해 상호작용 필터링)</p>
+      </div>
+      <div class="filter-controls" id="platformButtons">
+        <button class="filter-btn active" data-platform="ALL">전체 (ALL)</button>
+        <button class="filter-btn" data-platform="Netflix">Netflix</button>
+        <button class="filter-btn" data-platform="TVING">TVING</button>
+        <button class="filter-btn" data-platform="Coupang Play">Coupang Play</button>
+        <button class="filter-btn" data-platform="Disney+">Disney+</button>
+        <button class="reset-btn" id="resetFilterBtn" style="display:none;">필터 초기화 ↺</button>
+      </div>
+    </div>
+
+    <!-- KPI 카드 영역 -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-value" id="kpiTotalSales">4,370,100</div>
+        <div class="kpi-label">총 매출액 (원)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-value" id="kpiActiveSubs">345</div>
+        <div class="kpi-label">활성 구독자 수</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-value" id="kpiAvgWatch">43.10</div>
+        <div class="kpi-label">평균 시청 시간 (분)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-value" id="kpiCompletionRate">81.82%</div>
+        <div class="kpi-label">완주율 (%)</div>
+      </div>
+    </div>
+
+    <!-- 차트 4종 그리드 -->
+    <div class="charts-grid">
+      <!-- 1. 플랫폼별 매출 및 총 시청 시간 -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">플랫폼별 매출 및 총 시청 시간</div>
+          <div class="chart-hint">막대 클릭 시 필터링</div>
+        </div>
+        <div class="chart-canvas-wrapper">
+          <canvas id="platformSalesWatchChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 2. 플랫폼별 구독자 점유율 -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">플랫폼별 구독자 점유율</div>
+          <div class="chart-hint">영역 클릭 시 필터링</div>
+        </div>
+        <div class="chart-canvas-wrapper">
+          <canvas id="platformShareChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 3. 카테고리별 시청 비중 (%) -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">카테고리별 시청 비중 (%)</div>
+          <div class="chart-hint">카테고리별 비중 비교</div>
+        </div>
+        <div class="chart-canvas-wrapper">
+          <canvas id="categoryShareChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 4. 주간 매출액 및 시청 시간 추이 -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">주간 매출액 및 시청 시간 추이</div>
+          <div class="chart-hint">W01 ~ W04 추세</div>
+        </div>
+        <div class="chart-canvas-wrapper">
+          <canvas id="weeklyTrendChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    Chart.register(ChartDataLabels);
+
+    // 대시보드 이미지 기반 데이터셋 (전체 + 플랫폼별 상호작용 데이터)
+    const dashboardData = {
+      ALL: {
+        sales: 4370100,
+        subs: 345,
+        avgWatch: 43.10,
+        completion: 81.82,
+        platforms: ['Netflix', 'TVING', 'Coupang Play', 'Disney+'],
+        platformSales: [1521800, 1117700, 916900, 813700],
+        platformWatchMin: [41439, 34401, 29705, 22316],
+        platformSubs: [120, 89, 73, 63],
+        categories: ['예능', '스포츠', '드라마', '영화', '애니메이션', '다큐멘터리'],
+        categoryPct: [21.97, 19.63, 19.62, 16.43, 12.14, 10.22],
+        weeks: ['W01', 'W02', 'W03', 'W04'],
+        weeklySales: [915200, 1236100, 1043000, 1175800],
+        weeklyWatch: [27564, 34124, 30516, 35657]
+      },
+      Netflix: {
+        sales: 1521800,
+        subs: 120,
+        avgWatch: 44.50,
+        completion: 84.10,
+        platforms: ['Netflix', 'TVING', 'Coupang Play', 'Disney+'],
+        platformSales: [1521800, 0, 0, 0],
+        platformWatchMin: [41439, 0, 0, 0],
+        platformSubs: [120, 89, 73, 63],
+        categories: ['드라마', '영화', '예능', '다큐멘터리', '애니메이션', '스포츠'],
+        categoryPct: [31.20, 24.50, 18.40, 12.30, 9.80, 3.80],
+        weeks: ['W01', 'W02', 'W03', 'W04'],
+        weeklySales: [320000, 430000, 365000, 406800],
+        weeklyWatch: [9100, 11200, 9800, 11339]
+      },
+      TVING: {
+        sales: 1117700,
+        subs: 89,
+        avgWatch: 42.80,
+        completion: 81.20,
+        platforms: ['Netflix', 'TVING', 'Coupang Play', 'Disney+'],
+        platformSales: [0, 1117700, 0, 0],
+        platformWatchMin: [0, 34401, 0, 0],
+        platformSubs: [120, 89, 73, 63],
+        categories: ['예능', '스포츠', '드라마', '애니메이션', '영화', '다큐멘터리'],
+        categoryPct: [33.50, 26.10, 21.40, 8.50, 6.20, 4.30],
+        weeks: ['W01', 'W02', 'W03', 'W04'],
+        weeklySales: [235000, 315000, 268000, 299700],
+        weeklyWatch: [7400, 9200, 8300, 9501]
+      },
+      'Coupang Play': {
+        sales: 916900,
+        subs: 73,
+        avgWatch: 41.90,
+        completion: 79.85,
+        platforms: ['Netflix', 'TVING', 'Coupang Play', 'Disney+'],
+        platformSales: [0, 0, 916900, 0],
+        platformWatchMin: [0, 0, 29705, 0],
+        platformSubs: [120, 89, 73, 63],
+        categories: ['스포츠', '예능', '드라마', '영화', '다큐멘터리', '애니메이션'],
+        categoryPct: [38.40, 24.20, 14.50, 11.10, 6.30, 5.50],
+        weeks: ['W01', 'W02', 'W03', 'W04'],
+        weeklySales: [192000, 260000, 218000, 246900],
+        weeklyWatch: [6300, 7900, 7100, 8405]
+      },
+      'Disney+': {
+        sales: 813700,
+        subs: 63,
+        avgWatch: 42.10,
+        completion: 80.60,
+        platforms: ['Netflix', 'TVING', 'Coupang Play', 'Disney+'],
+        platformSales: [0, 0, 0, 813700],
+        platformWatchMin: [0, 0, 0, 22316],
+        platformSubs: [120, 89, 73, 63],
+        categories: ['영화', '애니메이션', '드라마', '다큐멘터리', '예능', '스포츠'],
+        categoryPct: [29.80, 28.40, 18.60, 13.50, 6.90, 2.80],
+        weeks: ['W01', 'W02', 'W03', 'W04'],
+        weeklySales: [168200, 231100, 192000, 222400],
+        weeklyWatch: [4764, 5824, 5316, 6412]
+      }
+    };
+
+    let selectedPlatform = 'ALL';
+
+    function selectPlatform(platform) {
+      selectedPlatform = (selectedPlatform === platform && platform !== 'ALL') ? 'ALL' : platform;
+      updateDashboard();
+    }
+
+    // 1. 플랫폼별 매출 및 총 시청 시간 (가로 콤보 차트)
+    const ctx1 = document.getElementById('platformSalesWatchChart').getContext('2d');
+    const chart1 = new Chart(ctx1, {
+      type: 'bar',
+      data: {
+        labels: dashboardData.ALL.platforms,
+        datasets: [
+          {
+            label: '매출액 (원)',
+            data: dashboardData.ALL.platformSales,
+            backgroundColor: '#17a298',
+            borderRadius: 4,
+            barPercentage: 0.75
+          },
+          {
+            label: '총 시청 시간 (분)',
+            data: dashboardData.ALL.platformWatchMin,
+            backgroundColor: '#ee6c4d',
+            borderRadius: 4,
+            barPercentage: 0.75
+          }
+        ]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        onClick: (e, elements) => {
+          if (elements.length > 0) {
+            const idx = elements[0].index;
+            selectPlatform(dashboardData.ALL.platforms[idx]);
+          }
+        },
+        plugins: {
+          legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8 } },
+          datalabels: {
+            anchor: 'end',
+            align: 'end',
+            color: '#374151',
+            font: { size: 11, weight: 'bold' },
+            formatter: (val) => val > 0 ? val.toLocaleString() : ''
+          }
+        },
+        scales: {
+          x: {
+            beginAtZero: true,
+            suggestedMax: 1850000,
+            ticks: {
+              callback: (v) => v === 0 ? '0' : (v / 10000) + '만'
+            }
+          }
+        }
+      }
+    });
+
+    // 2. 플랫폼별 구독자 점유율 (도넛 차트)
+    const ctx2 = document.getElementById('platformShareChart').getContext('2d');
+    const chart2 = new Chart(ctx2, {
+      type: 'doughnut',
+      data: {
+        labels: dashboardData.ALL.platforms,
+        datasets: [{
+          data: dashboardData.ALL.platformSubs,
+          backgroundColor: ['#17a298', '#ee6c4d', '#293241', '#8d99ae'],
+          borderWidth: 2,
+          borderColor: '#ffffff'
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '58%',
+        onClick: (e, elements) => {
+          if (elements.length > 0) {
+            const idx = elements[0].index;
+            selectPlatform(dashboardData.ALL.platforms[idx]);
+          }
+        },
+        plugins: {
+          legend: { position: 'right', labels: { usePointStyle: true, padding: 14 } },
+          datalabels: {
+            color: '#ffffff',
+            font: { size: 11, weight: 'bold' },
+            formatter: (val, ctx) => {
+              const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+              const pct = ((val / total) * 100).toFixed(2);
+              return `${val}명\n(${pct}%)`;
+            }
+          }
+        }
+      }
+    });
+
+    // 3. 카테고리별 시청 비중 (%) (세로 막대 차트)
+    const ctx3 = document.getElementById('categoryShareChart').getContext('2d');
+    const chart3 = new Chart(ctx3, {
+      type: 'bar',
+      data: {
+        labels: dashboardData.ALL.categories,
+        datasets: [{
+          label: '시청 비중 (%)',
+          data: dashboardData.ALL.categoryPct,
+          backgroundColor: '#17a298',
+          borderRadius: 4,
+          barPercentage: 0.65
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          datalabels: {
+            anchor: 'end',
+            align: 'end',
+            color: '#111827',
+            font: { size: 11, weight: 'bold' },
+            formatter: (val) => val.toFixed(2) + '%'
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            suggestedMax: 42,
+            ticks: { callback: (v) => v + '%' }
+          }
+        }
+      }
+    });
+
+    // 4. 주간 매출액 및 시청 시간 추이 (꺾은선 + 막대 복합 차트)
+    const ctx4 = document.getElementById('weeklyTrendChart').getContext('2d');
+    const chart4 = new Chart(ctx4, {
+      type: 'bar',
+      data: {
+        labels: dashboardData.ALL.weeks,
+        datasets: [
+          {
+            type: 'line',
+            label: '총 시청 시간 (분)',
+            data: dashboardData.ALL.weeklyWatch,
+            borderColor: '#ee6c4d',
+            backgroundColor: '#ee6c4d',
+            borderWidth: 3,
+            pointRadius: 4,
+            yAxisID: 'y1',
+            datalabels: {
+              align: 'top',
+              anchor: 'end',
+              color: '#c2410c',
+              font: { size: 11, weight: 'bold' },
+              formatter: (v) => v.toLocaleString()
+            }
+          },
+          {
+            type: 'bar',
+            label: '매출액 (원)',
+            data: dashboardData.ALL.weeklySales,
+            backgroundColor: '#17a298',
+            borderRadius: 4,
+            barPercentage: 0.45,
+            yAxisID: 'y',
+            datalabels: {
+              align: 'center',
+              anchor: 'center',
+              color: '#ffffff',
+              font: { size: 10, weight: 'bold' },
+              formatter: (v) => Math.round(v / 10000) + '만'
+            }
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top', labels: { usePointStyle: true } }
+        },
+        scales: {
+          y: {
+            type: 'linear',
+            position: 'left',
+            beginAtZero: true,
+            suggestedMax: 1500000,
+            ticks: { callback: (v) => (v / 10000) + '만' }
+          },
+          y1: {
+            type: 'linear',
+            position: 'right',
+            beginAtZero: true,
+            suggestedMax: 45000,
+            grid: { drawOnChartArea: false },
+            ticks: { callback: (v) => (v / 1000) + '천' }
+          }
+        }
+      }
+    });
+
+    function updateDashboard() {
+      const data = dashboardData[selectedPlatform];
+
+      // KPI 업데이트
+      document.getElementById('kpiTotalSales').textContent = data.sales.toLocaleString();
+      document.getElementById('kpiActiveSubs').textContent = data.subs.toLocaleString();
+      document.getElementById('kpiAvgWatch').textContent = data.avgWatch.toFixed(2);
+      document.getElementById('kpiCompletionRate').textContent = data.completion.toFixed(2) + '%';
+
+      // 상태 텍스트 및 버튼 활성화 표시
+      const statusText = document.getElementById('filterStatusText');
+      const resetBtn = document.getElementById('resetFilterBtn');
+      if (selectedPlatform === 'ALL') {
+        statusText.textContent = '전체 플랫폼 데이터 표시 중 (차트 요소 또는 상단 버튼을 클릭해 상호작용 필터링)';
+        resetBtn.style.display = 'none';
+      } else {
+        statusText.textContent = `선택된 플랫폼: [${selectedPlatform}] 상세 지표 필터링 적용됨`;
+        resetBtn.style.display = 'inline-block';
+      }
+
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.platform === selectedPlatform);
+      });
+
+      // 차트 1 업데이트
+      chart1.data.datasets[0].data = data.platformSales;
+      chart1.data.datasets[1].data = data.platformWatchMin;
+      chart1.options.scales.x.suggestedMax = selectedPlatform === 'ALL' ? 1850000 : Math.max(...data.platformSales) * 1.25;
+      chart1.update();
+
+      // 차트 2 강조 업데이트
+      chart2.data.datasets[0].offset = dashboardData.ALL.platforms.map(p =>
+        selectedPlatform !== 'ALL' && p === selectedPlatform ? 14 : 0
+      );
+      chart2.update();
+
+      // 차트 3 업데이트
+      chart3.data.labels = data.categories;
+      chart3.data.datasets[0].data = data.categoryPct;
+      chart3.update();
+
+      // 차트 4 업데이트
+      chart4.data.datasets[0].data = data.weeklyWatch;
+      chart4.data.datasets[1].data = data.weeklySales;
+      chart4.options.scales.y.suggestedMax = selectedPlatform === 'ALL' ? 1500000 : Math.max(...data.weeklySales) * 1.35;
+      chart4.options.scales.y1.suggestedMax = selectedPlatform === 'ALL' ? 45000 : Math.max(...data.weeklyWatch) * 1.35;
+      chart4.update();
+    }
+
+    // 상단 버튼 이벤트 연결
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => selectPlatform(btn.dataset.platform));
+    });
+
+    document.getElementById('resetFilterBtn').addEventListener('click', () => {
+      selectedPlatform = 'ALL';
+      updateDashboard();
+    });
+  </script>
+</body>
+</html>
